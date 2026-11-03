@@ -52,7 +52,8 @@ Public leaderboard. Each row is one submission and changes one thing against the
 | v6 | + isomer rerank: leader kept / full rerank | 0.461 / 0.322 |
 | **v7** | **v4 + two-model neural ensemble, `0.5·z(public) + 0.5·z(retrained)`** | **0.482** |
 | v7 | ensemble weight 0.4 / 0.6 | 0.475 / 0.473 |
-| v8 | + third model (long-schedule training), 1/3 each | 0.465 |
+| v7 | same code, rerun | 0.482 |
+| v8 | + third model (long-schedule training), 1/3 each / weight 0.1 | 0.465 / 0.467 |
 
 ¹ The same rounded score as v3, but above it on the hidden decimals: the LB rank moved from about 190 to about 50.
 
@@ -77,8 +78,8 @@ Public leaderboard. Each row is one submission and changes one thing against the
 - **Offline wins don't always transfer.** The isomer reranker gained +0.065 MRR offline and lost 0.018 on the board.
   The bench's base ordering was far weaker than the pipeline's, and real lists are not same-formula isomer pools. The
   ring-opening credit improved the natural-product bench and still cost 0.004 on the board.
-- **The board is noisy.** The pipeline skips optional stages when its time guards trip, so the same code can score a
-  few thousandths apart between runs. Don't read a single-probe gap below ~0.003 as real.
+- **Reruns reproduce.** The pipeline can skip optional stages when its time guards trip, but rerunning v7 unchanged
+  scored 0.482 again, so gaps of 0.007 like the weight probes above are real.
 
 ---
 
