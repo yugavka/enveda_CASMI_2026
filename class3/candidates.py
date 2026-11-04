@@ -60,6 +60,42 @@ def neural_scores(scorer, q, smiles):
     return out
 
 
+GAP_COLS = ('frag', 'neural', 'parent_sim', 'z_frag', 'z_neural')
+QUERY_FEATURES = [f'{c}_gap' for c in GAP_COLS] + ['support_frac', 'hand', 'rank_hand', 'hand_gap', 'dheavy',
+                                                   'cons_mean', 'cons_max']
+
+
+def consensus(smiles):
+    """Mean and max Morgan Tanimoto of each candidate to the other candidates of its query (0 when alone)."""
+    fps = [FPG.GetFingerprint(Chem.MolFromSmiles(s)) for s in smiles]
+    mean, top = np.zeros(len(fps)), np.zeros(len(fps))
+    if len(fps) > 1:
+        for i, f in enumerate(fps):
+            sim = np.array(DataStructs.BulkTanimotoSimilarity(f, fps))
+            sim[i] = np.nan
+            mean[i], top[i] = np.nanmean(sim), np.nanmax(sim)
+    return mean, top
+
+
+def add_query_features(c, cons=None):
+    """Ranker features relative to the candidate's query (`c`: the rows of build(), any number of qids). `cons` maps
+    qid -> consensus() of its rows in order, for callers that computed it in parallel."""
+    c = c.copy()
+    g = c.groupby('qid', sort=False)
+    for col in GAP_COLS:
+        c[col + '_gap'] = c[col] - g[col].transform('max')
+    c['support_frac'] = c.support / g.support.transform('max')
+    c['hand'] = c.z_neural + c.z_frag + 0.5 * c.z_parent
+    c['rank_hand'] = c.groupby('qid', sort=False).hand.rank(ascending=False)
+    c['hand_gap'] = c.hand - c.groupby('qid', sort=False).hand.transform('max')
+    c['dheavy'] = c.heavy - c.heavy_parent
+    c['cons_mean'], c['cons_max'] = 0.0, 0.0
+    for qid, idx in c.groupby('qid', sort=False).groups.items():
+        m, t = cons[qid] if cons is not None else consensus(c.loc[idx, 'smiles'].tolist())
+        c.loc[idx, 'cons_mean'], c.loc[idx, 'cons_max'] = m, t
+    return c
+
+
 def build(q, neighbours, steps, scorer, qid='', truth=None):
     """Candidates generated from `neighbours` [(smiles, similarity), ...] best first.
 

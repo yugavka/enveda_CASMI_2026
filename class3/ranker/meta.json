@@ -14,7 +14,19 @@
     "tan_parent",
     "heavy",
     "heavy_parent",
-    "n_cands"
+    "n_cands",
+    "frag_gap",
+    "neural_gap",
+    "parent_sim_gap",
+    "z_frag_gap",
+    "z_neural_gap",
+    "support_frac",
+    "hand",
+    "rank_hand",
+    "hand_gap",
+    "dheavy",
+    "cons_mean",
+    "cons_max"
   ],
   "categorical": [
     "rule1",
@@ -62,6 +74,10 @@
       "ketone_from_alcohol",
       "malonylation",
       "methoxylation_ar",
+      "move_ar",
+      "move_ch3",
+      "move_o",
+      "n_acetylation",
       "n_demethylation",
       "n_methylation",
       "o_demethylation",
@@ -113,6 +129,7 @@
       "ketone_from_alcohol",
       "malonylation",
       "methoxylation_ar",
+      "n_acetylation",
       "n_demethylation",
       "n_methylation",
       "o_demethylation",
@@ -127,10 +144,9 @@
     "objective": "lambdarank",
     "metric": "ndcg",
     "eval_at": [
-      1,
-      5,
-      25
+      3
     ],
+    "lambdarank_truncation_level": 5,
     "learning_rate": 0.05,
     "num_leaves": 15,
     "min_data_in_leaf": 50,
@@ -141,5 +157,5 @@
     "verbose": -1,
     "seed": 0
   },
-  "best_iteration": 198
+  "best_iteration": 190
 }

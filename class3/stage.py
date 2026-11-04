@@ -88,7 +88,10 @@ def queries_from_test(test_path, max_spectra):
 
 
 def rank_features(feats, model, meta):
-    x = pd.DataFrame(feats)[meta['numeric'] + meta['categorical']]
+    x = pd.DataFrame(feats)
+    if set(meta['numeric']) & set(C.QUERY_FEATURES):
+        x = C.add_query_features(x)
+    x = x[meta['numeric'] + meta['categorical']]
     for col in meta['categorical']:
         x[col] = pd.Categorical(x[col], categories=meta['categories'][col])
     return model.predict(x)

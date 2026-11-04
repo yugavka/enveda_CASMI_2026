@@ -14,6 +14,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from collections import Counter
 from pathlib import Path
 
@@ -41,6 +42,14 @@ def delta_label(a, b):
     plus = ''.join(f'{el}{n if n > 1 else ""}' for el, n in sorted(d.items()) if n > 0)
     minus = ''.join(f'{el}{-n if n < -1 else ""}' for el, n in sorted(d.items()) if n < 0)
     return (f'+{plus}' if plus else '') + (f'-{minus}' if minus else '') or '0'
+
+
+def _reach(args):
+    nb, mass, ik = args
+    hit = lambda d: next((p for c, p in d.items() if C.k14(c) == ik), None)
+    capped = hit(T.generate_plans(nb, mass, max_steps=2, cap=C.CAP_PER_NEIGHBOUR))
+    full = capped or hit(T.generate_plans(nb, mass, max_steps=2, cap=20000))
+    return capped is not None, full is not None, '+'.join(full) if full else ''
 
 
 def main():
@@ -81,10 +90,19 @@ def main():
         rows.append(dict(ik=q['ik'], lib=q['lib'], generated=bool(pq.generated[q['ik']]),
                          best_tan=float(tan[best]), best_spec_rank=int(np.flatnonzero(idx == best)[0]) + 1,
                          delta=delta_label(formula_counts(tm), formula_counts(nm)), dmass=dmass,
-                         covered=bool(T.plans(dmass, tol, 2)), heavy_diff=tm.GetNumHeavyAtoms() - nm.GetNumHeavyAtoms()))
+                         covered=bool(T.plans(dmass, tol, 2)), heavy_diff=tm.GetNumHeavyAtoms() - nm.GetNumHeavyAtoms(),
+                         truth_smiles=q['smiles'], nb_smiles=structs.iloc[best], mass=q['mass']))
         if n % 200 == 0:
             print(f'{n}/{len(queries)} ({time.time() - t0:.0f}s)', flush=True)
     df = pd.DataFrame(rows)
+    # reachability from the closest neighbour: with the bench's per-neighbour cap and without it
+    todo = df.index[~df.generated & df.covered & (df.best_tan >= 0.5)]
+    with ProcessPoolExecutor() as pool:
+        res = list(pool.map(_reach, [(df.nb_smiles[i], df.mass[i], df.ik[i]) for i in todo], chunksize=4))
+    for col in ('reach_cap', 'reach_full', 'plan_full'):
+        df[col] = None
+    for i, r in zip(todo, res):
+        df.loc[i, ['reach_cap', 'reach_full', 'plan_full']] = r
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / 'per_query.csv', index=False)
@@ -95,6 +113,10 @@ def main():
                                      tan=('best_tan', 'median'))
            .sort_values('n', ascending=False))
     top.to_csv(out / 'deltas.csv')
+    near = miss[miss.covered & (miss.best_tan >= 0.5)]
+    print(f'near misses (tan >= 0.5, delta covered): {len(near)}; reachable from the closest neighbour with the cap '
+          f'{near.reach_cap.mean():.2f}, without {near.reach_full.mean():.2f}')
+    print(near[near.reach_full == True].plan_full.value_counts().head(15).to_string())
     print(top.head(40).round(3).to_string())
     print(f'done in {time.time() - t0:.0f}s')
 

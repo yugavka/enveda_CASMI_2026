@@ -75,7 +75,21 @@ RULES = [
     ('debutylation', '[#6:1][CH2][CH2][CH2][CH3]>>[#6:1]'),
     ('deaza_ar', '[nX2;r6:1]>>[cH1:1]'),
     ('chain_shortening', '[#6:1][CH2;!R][CH2;!R:2]>>[#6:1][CH2:2]'),
+    # +C2H2O on amines (only O-acetylation above): N-acetyl amino acids, acetylated polyamines
+    ('n_acetylation', '[NX3;H1,H2;!$(NC=O);!$(N-[a]):1]>>[N:1]C(C)=O'),
 ]
+
+# Substituent moves (mass change 0): one bond is re-attached, so the positional isomers that the 0-delta misses of
+# class3/miss_analysis.py are made of come in one step instead of an add + remove pair. name -> (donor SMARTS: anchor
+# atom 1, moved atom 2; acceptor SMARTS: its first atom; most heavy atoms on the moved side; bond distance limit)
+MOVES = {
+    # any small substituent of an aromatic carbon (OH, OMe, F, Cl, NH2, CH3, prenyl, SO3H, O-sugar) -> another aromatic CH
+    'move_ar': ('[c:1]-!@[!#1:2]', '[cH1]', 12, None),
+    # methyl, acyl or glycosyl of an oxygen -> another free hydroxyl (glycoside / ester / methyl ether position)
+    'move_o': ('[OX2;$(O[#6]):1]-!@[#6;$([CH3]),$(C=O),$([CH1;R](O)O):2]', '[OX2H1;$(O[#6]);!$(OC=O)]', 25, None),
+    # C-methyl shift by up to two bonds along sp3 carbons (chain branching isomers)
+    'move_ch3': ('[CX4:1]-!@[CH3:2]', '[CX4;H1,H2]', 1, 2),
+}
 
 
 def _delta(rule):
@@ -97,9 +111,53 @@ def _delta(rule):
     raise ValueError(f'no probe for {rule}')
 
 
+class Move:
+    """Re-attach a small substituent (MOVES entry) at another acceptor atom; RunReactants-compatible."""
+
+    def __init__(self, donor, acceptor, max_side, max_dist):
+        self.donor, self.acceptor = Chem.MolFromSmarts(donor), Chem.MolFromSmarts(acceptor)
+        self.max_side, self.max_dist = max_side, max_dist
+
+    def RunReactants(self, reactants):
+        m = reactants[0]
+        n = m.GetNumHeavyAtoms()
+        acc = [t[0] for t in m.GetSubstructMatches(self.acceptor)]
+        dist = Chem.GetDistanceMatrix(m) if self.max_dist else None
+        out = []
+        for a, x in m.GetSubstructMatches(self.donor):
+            side = _side(m, a, x)
+            if len(side) > self.max_side or 2 * len(side) >= n:
+                continue
+            for t in acc:
+                if t == a or t in side or (dist is not None and dist[a, t] > self.max_dist):
+                    continue
+                rw = Chem.RWMol(m)
+                rw.RemoveBond(a, x)
+                rw.AddBond(t, x, Chem.BondType.SINGLE)
+                for i in (a, t):
+                    at = rw.GetAtomWithIdx(i)
+                    at.SetNoImplicit(False)
+                    at.SetNumExplicitHs(0)
+                out.append((rw.GetMol(),))
+        return out
+
+
+def _side(m, a, x):
+    """Atoms reachable from x without crossing the a-x bond."""
+    seen, stack = {x}, [x]
+    while stack:
+        for nb in m.GetAtomWithIdx(stack.pop()).GetNeighbors():
+            j = nb.GetIdx()
+            if j not in seen and j != a:
+                seen.add(j)
+                stack.append(j)
+    return seen
+
+
 @lru_cache(maxsize=1)
 def compiled():
-    return [(name, AllChem.ReactionFromSmarts(s), _delta(s)) for name, s in RULES]
+    return ([(name, AllChem.ReactionFromSmarts(s), _delta(s)) for name, s in RULES]
+            + [(name, Move(*spec), 0.0) for name, spec in MOVES.items()])
 
 
 def plans(delta, tol, max_steps=2):
@@ -108,6 +166,9 @@ def plans(delta, tol, max_steps=2):
     out = []
     for k in range(1, max_steps + 1):
         for combo in combinations_with_replacement(range(len(rules)), k):
+            # a move only as the whole plan: in 2-step plans they made 85% of the new candidates and 0.05% hits
+            if k > 1 and any(rules[i][0] in MOVES for i in combo):
+                continue
             if abs(sum(rules[i][2] for i in combo) - delta) <= tol:
                 out.append(combo)
     return out
