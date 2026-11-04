@@ -21,7 +21,13 @@ SCHEDULES = {
 }
 
 t0 = time.time()
-kit = Path(sorted(glob.glob('/kaggle/input/**/casmi_spectrum_model_v1/train.py', recursive=True))[0]).parent
+# The Kaggle image has no RDKit and the kernel runs offline: install the scorer's version from metric's wheel dataset
+import subprocess  # noqa: E402
+_tag = f'cp{sys.version_info.major}{sys.version_info.minor}'
+_wheel = sorted(glob.glob(f'/kaggle/input/**/rdkit-2026.3.3-{_tag}-{_tag}-*.whl', recursive=True))
+assert _wheel, f'attach metric/rdkit-2026-3-3-wheel ({_tag} wheel not found)'
+subprocess.run([sys.executable, '-m', 'pip', 'install', '--no-index', '--no-deps', '-q', _wheel[0]], check=True)
+kit =Path(sorted(glob.glob('/kaggle/input/**/casmi_spectrum_model_v1/train.py', recursive=True))[0]).parent
 train = sorted(glob.glob('/kaggle/input/**/enveda-CASMI26-molecule-id-mass-spectra/train.parquet', recursive=True))[0]
 code = Path('/kaggle/working/scorer_code')
 code.mkdir(parents=True, exist_ok=True)

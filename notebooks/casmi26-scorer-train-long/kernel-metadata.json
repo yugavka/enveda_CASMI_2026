@@ -9,7 +9,8 @@
   "enable_tpu": false,
   "enable_internet": false,
   "dataset_sources": [
-    "sanpier/casmi-spectrum-model-v1"
+    "sanpier/casmi-spectrum-model-v1",
+    "metric/rdkit-2026-3-3-wheel"
   ],
   "competition_sources": [
     "enveda-CASMI26-molecule-id-mass-spectra"
