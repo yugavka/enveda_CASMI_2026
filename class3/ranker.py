@@ -105,6 +105,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     model.save_model(str(out / 'ranker.txt'), num_iteration=model.best_iteration)
     summary.to_csv(out / 'eval_summary.csv')
+    res.to_csv(out / 'eval_rr.csv')  # per-query reciprocal ranks, for paired comparisons between runs
     (out / 'meta.json').write_text(json.dumps(dict(numeric=NUMERIC, categorical=CATEGORICAL, categories=cats,
                                                    params=PARAMS, best_iteration=model.best_iteration), indent=2))
 

@@ -66,6 +66,15 @@ RULES = [
     ('formylation', '[NX3;H1,H2;!$(NC=O):1]>>[N:1]C=O'),
     ('carbamoylation', '[OX2H1;$(O[#6]);!$(OC=O):1]>>[O:1]C(N)=O'),
     ('aza_ar', '[cH1;r6:1]>>[n:1]'),
+    # near misses of the held-out GNPS queries (class3/miss_analysis.py): aromatic removals, which with the matching
+    # additions also give the positional isomers (OH / OMe moved around a ring), de-alkylation and chain shortening
+    ('dehydroxylation_ar', '[c:1][OH1]>>[cH1:1]'),
+    ('demethoxylation_ar', '[c:1][OX2][CH3]>>[cH1:1]'),
+    ('deprenylation', '[#6,#8:1][CH2]C=C([CH3])[CH3]>>[*:1]'),
+    ('depropylation', '[#6:1][CH2][CH2][CH3]>>[#6:1]'),
+    ('debutylation', '[#6:1][CH2][CH2][CH2][CH3]>>[#6:1]'),
+    ('deaza_ar', '[nX2;r6:1]>>[cH1:1]'),
+    ('chain_shortening', '[#6:1][CH2;!R][CH2;!R:2]>>[#6:1][CH2:2]'),
 ]
 
 
@@ -73,7 +82,8 @@ def _delta(rule):
     """Mass change of a rule, measured on a probe molecule it applies to."""
     probes = ['OCC(O)Cc1ccccc1C', 'COc1ccc(CC=CCC(=O)C)cc1O', 'CN(C)CCc1ccc(OC(C)=O)cc1',
               'OC1C(O)C(O)C(CO)OC1Oc1ccccc1', 'OC1C(O)C(O)COC1Oc1ccccc1', 'OC1C(O)C(O)C(C)OC1Oc1ccccc1',
-              'OC(=O)CCc1ccccc1', 'CNCCc1ccccc1', 'OCCC1CCCCC1C(C)=O', 'NCCc1ccccc1', 'NC(=O)CCc1ccccc1']
+              'OC(=O)CCc1ccccc1', 'CNCCc1ccccc1', 'OCCC1CCCCC1C(C)=O', 'NCCc1ccccc1', 'NC(=O)CCc1ccccc1',
+              'CC(C)=CCOc1ccc(CCCCC)cc1O', 'CCCc1ccncc1']
     rxn = AllChem.ReactionFromSmarts(rule)
     for p in probes:
         m = Chem.MolFromSmiles(p)

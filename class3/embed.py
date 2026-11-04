@@ -17,13 +17,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODULES = ['library.py', 'transforms.py', 'neural.py', 'candidates.py', 'stage.py']
 ASSETS = ['ranker/ranker.txt', 'ranker/meta.json']
-EXTRA = {'features.py': '../rerank/features.py',  # isomer reranker (rerank/): published name -> source
-         'rerank/ranker.txt': '../rerank/model/ranker.txt', 'rerank/meta.json': '../rerank/model/meta.json'}
+# isomer reranker features (rerank/): stage.py imports them; its model stays out of the notebook (rerank lost on the
+# board and is off) to keep the source under Kaggle's 1 MB. Published name -> source
+EXTRA = {'features.py': '../rerank/features.py'}
 MARKER = '# ── Class-3 analog insertion'
 CONFIG_ANCHOR = 'OUTSIDER_FILL = True\n'
 CONFIG_ADD = """
 # Class-3 analog insertion (cell after the final layer; class3/ in our repo): for molecules whose best library match is
-# below CLASS3_CFG['gate'], generate analogs of the spectral neighbours (41 mass-delta biotransformation rules), rank
+# below CLASS3_CFG['gate'], generate analogs of the spectral neighbours (48 mass-delta biotransformation rules), rank
 # them with a LambdaRank model trained on held-out library molecules and insert the best n_insert at rank `position`.
 CLASS3 = True
 CLASS3_CFG = dict(gate=0.87, position=3, n_insert=3, seconds=2400)
