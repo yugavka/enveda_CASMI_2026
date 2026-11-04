@@ -5,6 +5,9 @@ its spectral neighbours in a library built from train.parquet, generate analogs 
 the learned LambdaRank model and insert the best `n_insert` new structures at rank `position` (1-based); ranks
 above it are kept, the rest shift down and the list is cut at 25. When the ranker's top-1 margin over the runner-up
 is at least `confident_margin`, the top pick goes to `confident_position` instead (eval: P(top1) ~0.40 at margin 0.8).
+`min_score`: picks with a ranker score below it are not inserted (eval: the lowest fifth of top picks, score < 0.06,
+were right 0.6% of the time but still push the pipeline's own answers down); `single_margin`: when the top pick leads
+the runner-up by at least this much, only the top pick is inserted (eval: picks 2-3 never right at margin > 1.13).
 
 `rerank` ('all' | 'freeze1' | None): before the insertion, the same gated lists are reordered by the isomer reranker
 (rerank/; trained on held-out molecules whose spectra were removed from the library); 'freeze1' keeps the leader.
@@ -30,10 +33,11 @@ import candidates as C
 import features as RF
 import library as L
 
-DEFAULTS = dict(gate=0.87, position=3, n_insert=3, confident_margin=None, confident_position=1, k=30, steps=2,
+DEFAULTS = dict(gate=0.87, position=3, n_insert=3, confident_margin=None, confident_position=1, min_score=None,
+                single_margin=None, k=30, steps=2,
                 max_spectra=6, seconds=2400, workers=0, checkpoint='final_model.pt', limit=0, variants={},
                 rerank=None)
-PLACEMENT = ('gate', 'position', 'n_insert', 'confident_margin', 'confident_position')
+PLACEMENT = ('gate', 'position', 'n_insert', 'confident_margin', 'confident_position', 'min_score', 'single_margin')
 _SCORER = None
 
 
@@ -205,10 +209,12 @@ def place(sub, picks, lib_max, p, reranked=None):
             old = text.split(';')
             have = {C.k14(x) for x in old}
             ranked, scores = picks[mid]
-            keep = [i for i, x in enumerate(ranked) if C.k14(x) not in have][:p['n_insert']]
+            margin = scores[0] - scores[1] if len(scores) > 1 else np.inf
+            n = 1 if p.get('single_margin') is not None and margin >= p['single_margin'] else p['n_insert']
+            keep = [i for i, x in enumerate(ranked) if C.k14(x) not in have
+                    and (p.get('min_score') is None or scores[i] >= p['min_score'])][:n]
             add = [ranked[i] for i in keep]
             if add:
-                margin = scores[0] - scores[1] if len(scores) > 1 else np.inf
                 if p['confident_margin'] is not None and keep[0] == 0 and margin >= p['confident_margin']:
                     new = insert(insert(old, add[1:], p['position']), add[:1], p['confident_position'])
                     confident += 1

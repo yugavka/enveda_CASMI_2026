@@ -25,9 +25,10 @@ CONFIG_ANCHOR = 'OUTSIDER_FILL = True\n'
 CONFIG_ADD = """
 # Class-3 analog insertion (cell after the final layer; class3/ in our repo): for molecules whose best library match is
 # below CLASS3_CFG['gate'], generate analogs of the spectral neighbours (49 mass-delta rules + 3 one-step substituent moves), rank
-# them with a LambdaRank model trained on held-out library molecules and insert the best n_insert at rank `position`.
+# them with a LambdaRank model trained on held-out library molecules and insert the best n_insert at rank `position`
+# (picks scoring below min_score are skipped; one pick only when the top pick leads the runner-up by single_margin).
 CLASS3 = True
-CLASS3_CFG = dict(gate=0.87, position=3, n_insert=3, seconds=2400)
+CLASS3_CFG = dict(gate=0.87, position=3, n_insert=3, min_score=0.0, single_margin=1.1, seconds=2400, rerank=None)
 """
 
 CELL = '''{marker} (ours): new structures for molecules the pipeline cannot confirm ───────────────────
