@@ -26,7 +26,19 @@ Sources are the `dataset_sources` and `kernel_sources` of `notebooks/casmi26-bas
 | v4g assets: `casmi26-spec2mol` (Gluzdov) | spectrum–structure model in the data notebook | competition train | model and feature code, no training script found | **open**, if the pinned pipeline uses it |
 | our `frag/`, `class3/`, `rerank/` | fragment scorer, class-3 stage | competition train | this repository (`class3/ranker.py`, benches) | ok |
 
-## What it means
+## Update: the hosts' later wording
+
+A later host statement (relayed 2026-11-04): pre-built datasets are fine as long as they are free and openly
+accessible and were not trained on or built from proprietary data; solutions whose intermediates come from models
+trained on impermissible data (NIST and its derivatives) can be disqualified. Under that test the **open** rows above
+are fine: they are public and trained on the competition data. Two things still matter:
+- **Proprietary data.** No source here is NIST-derived: ICEBERG and GLACIER are the MassSpecGym weights, DreaMS is the
+  GeMS backbone, the rest is trained on `train.parquet`. Keep it that way for anything added later.
+- **Open access.** bgunshui's `casmi26-scorer-train-public` is no longer public (403 since 2026-11-04), so its output
+  is no longer openly accessible. `notebooks/casmi26-scorer-train-*` train our replacement; make the chosen one public
+  before the final selection.
+
+## What it means (first reading)
 
 The open rows are the shared 0.465 engine that about 120 of the top public notebooks run, so the risk is the same for
 most of the field, and the hosts have not said they will remove it. It is still the part we cannot prove reproducible.

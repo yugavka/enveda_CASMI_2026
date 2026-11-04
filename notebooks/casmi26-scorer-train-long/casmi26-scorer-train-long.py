@@ -39,6 +39,8 @@ print('KIT', kit, '| TRAIN', train, '| SCHEDULE', SCHEDULE, json.dumps(SCHEDULES
 import prepare  # noqa: E402
 import train as trainer  # noqa: E402
 
+# train.parquet names its structure column normalized_smiles, which prepare.py's aliases do not list
+prepare.ALIASES['smiles'] = prepare.ALIASES['smiles'] + ['normalized_smiles']
 prepare.prepare(cfg)
 print(f'prepared in {time.time() - t0:.0f}s', flush=True)
 result = trainer.run(cfg)
