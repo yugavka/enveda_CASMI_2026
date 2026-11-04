@@ -54,6 +54,7 @@ Public leaderboard. Each row is one submission and changes one thing against the
 | v7 | ensemble weight 0.4 / 0.6 | 0.475 / 0.473 |
 | v7 | same code, rerun | 0.482 |
 | v8 | + third model (long-schedule training), 1/3 each / weight 0.1 | 0.465 / 0.467 |
+| v9 | + best/last-validation checkpoints of both models / and ensembled outside candidates | 0.463 / 0.463 |
 
 ¹ The same rounded score as v3, but above it on the hidden decimals: the LB rank moved from about 190 to about 50.
 
@@ -73,8 +74,10 @@ Public leaderboard. Each row is one submission and changes one thing against the
 - **Never move ranks 1–2.** The pipeline's top of the list is hard to beat: any change there cost 0.017 (v5) or far
   more (v6). Gains came from reordering ranks 2–25 and from adding new structures lower in the list.
 - **Ensemble scorers, don't replace them.** The second neural model added +0.003 as an ensemble member. Public
-  authors report that the same model *replacing* the public one scored 0.460. A third, long-trained model
-  pulled the ensemble down to 0.465: more members only help when each one is good on this data.
+  authors report that the same model *replacing* the public one scored 0.460. Every extra neural pass we added
+  (a third model at weight 1/3 or 0.1, extra checkpoints) landed at 0.463–0.467, close to the 0.465 base answers
+  whatever its weight. That looks like a stage falling back (time guards or a failure in the hidden rerun) rather
+  than a worse model, and it is not resolved.
 - **Offline wins don't always transfer.** The isomer reranker gained +0.065 MRR offline and lost 0.018 on the board.
   The bench's base ordering was far weaker than the pipeline's, and real lists are not same-formula isomer pools. The
   ring-opening credit improved the natural-product bench and still cost 0.004 on the board.
