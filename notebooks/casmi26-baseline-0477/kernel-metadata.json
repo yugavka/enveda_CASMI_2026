@@ -22,7 +22,7 @@
     "sanpier/catalogue-experiment-saner"
   ],
   "kernel_sources": [
-    "bgunshui/casmi26-scorer-train-public"
+    "borisbezmenov/casmi26-scorer-train-base"
   ],
   "competition_sources": [
     "enveda-CASMI26-molecule-id-mass-spectra"
