@@ -23,6 +23,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from rdkit import Chem, RDLogger
+from rdkit.Chem.Descriptors import ExactMolWt
 from rdkit.Chem.MolStandardize import rdMolStandardize
 
 RDLogger.DisableLog('rdApp.*')
@@ -30,6 +31,9 @@ TEST_ADDUCTS = ['[M+H]+', '[M-H]-', '[M+CH2O2-H]-', '[M+Na]+', '[M+NH4]+', '[M+K
 NEG_SHARE = 0.23            # enveda-180 spectra in negative mode
 MAX_SPECTRA = 4             # test molecules carry 1-9 spectra, median 3
 MZ_RANGE = (235.0, 1000.0)  # enveda-180 precursor range
+PREC_PPM = 10.0             # precursor must match structure + adduct (drops mixtures, wrong adducts, nominal-mass rows)
+ADDUCT_DELTA = {'[M+H]+': 1.007276, '[M-H]-': -1.007276, '[M+Na]+': 22.989218, '[M+NH4]+': 18.033823,
+                '[M+K]+': 38.963158, '[M+Cl]-': 34.969402, '[M+CH2O2-H]-': 44.998201}
 _TAUT = rdMolStandardize.TautomerEnumerator()
 
 
@@ -39,6 +43,11 @@ def metric_key(smiles):
         return None
     Chem.RemoveStereochemistry(m)
     return Chem.MolToInchiKey(_TAUT.Canonicalize(m))[:14] or None
+
+
+def neutral_mass(smiles):
+    m = Chem.MolFromSmiles(smiles) if '.' not in smiles else None
+    return ExactMolWt(m) if m is not None else None
 
 
 def main():
@@ -79,7 +88,12 @@ def main():
                 continue
             g = meta[(meta.inchikey14 == k) & (meta.neg == neg)]
             key = metric_key(g.normalized_smiles.iat[0])
-            if key is None:
+            mass = neutral_mass(g.normalized_smiles.iat[0])
+            if key is None or mass is None:
+                continue
+            want = mass + g.adduct.map(ADDUCT_DELTA)
+            g = g[((g.precursor_mz - want).abs() / want * 1e6) <= PREC_PPM]
+            if g.empty:
                 continue
             picked.append((k, neg, key, g.normalized_smiles.iat[0]))
             take = g.sample(min(len(g), MAX_SPECTRA), random_state=int(rng.integers(1 << 31)))
