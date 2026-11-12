@@ -9,7 +9,11 @@ placeholder (spectrum-id signature), so the holdout runs every stage. Three patc
 The output is an experiment kernel, never a submission.
 
 Usage: python holdout/make_kernel.py NOTEBOOK.ipynb KERNEL_METADATA.json OUTDIR SLUG [--set NAME=VALUE ...] [--no-extlib-overlay]
+                                      [--train-holdout]
   --set replaces a top-level assignment in the configuration cell (e.g. --set "EXCLUSIVE=False").
+  --train-holdout uses borisbezmenov/casmi26-trainhold (holdout/build_train.py): test spectra are enveda-180 timsTOF
+  spectra of structures in the scorers' validation split; the kernel writes train.parquet without those structures
+  and redirects every final_model.pt load to the matching best_validation_model.pt (the v80 one ships in the dataset).
 """
 import argparse
 import base64
@@ -19,6 +23,96 @@ import re
 from pathlib import Path
 
 HOLD_SLUG = 'borisbezmenov/casmi26-holdout-extlib'
+TRAIN_HOLD_SLUG = 'borisbezmenov/casmi26-trainhold'
+REDIRECT = '''import os, sys
+def _th_map(f):
+    p = os.fspath(f)
+    if not p.endswith('final_model.pt'):
+        return f
+    d = os.path.dirname(p)
+    alt = os.path.join(d, 'best_validation_model.pt')
+    if not os.path.isfile(alt):
+        alt = os.environ.get('TH_V80_BESTVAL', '')
+    if alt and os.path.isfile(alt):
+        print('[trainhold] torch.load', p, '->', alt, file=sys.stderr, flush=True)
+        return alt
+    print('[trainhold] torch.load NOT redirected', p, file=sys.stderr, flush=True)
+    return f
+def _th_wrap(torch):
+    if getattr(torch.load, '_th', False):
+        return
+    orig = torch.load
+    def load(f, *a, **k):
+        if isinstance(f, (str, os.PathLike)):
+            f = _th_map(f)
+        return orig(f, *a, **k)
+    load._th = True
+    torch.load = load
+if 'torch' in sys.modules:
+    _th_wrap(sys.modules['torch'])
+else:
+    import importlib.abc, importlib.machinery
+    class _THFinder(importlib.abc.MetaPathFinder):
+        def find_spec(self, name, path, target=None):
+            if name != 'torch':
+                return None
+            sys.meta_path.remove(self)
+            spec = importlib.machinery.PathFinder.find_spec(name, path)
+            if spec is None or spec.loader is None:
+                return spec
+            run = spec.loader.exec_module
+            def exec_module(m):
+                run(m)
+                _th_wrap(m)
+            spec.loader.exec_module = exec_module
+            return spec
+    sys.meta_path.insert(0, _THFinder())
+'''
+TRAIN_SESSION_PATCH = '''# TRAIN-HOLDOUT KERNEL: enveda-180 validation-split spectra as test, train.parquet without those structures,
+# final_model.pt loads redirected to best_validation_model.pt (in this process and in every child python)
+_hold = sorted(p for p in INPUT.rglob('test.parquet') if 'trainhold' in str(p))
+assert _hold, 'attach borisbezmenov/casmi26-trainhold'
+_real = next(p for p in (INPUT / 'competitions/enveda-CASMI26-molecule-id-mass-spectra',
+                         INPUT / 'enveda-CASMI26-molecule-id-mass-spectra') if (p / 'train.parquet').is_file())
+HOLD_COMP = Path('/tmp/hold_comp')   # filtered train (3 GB) stays out of the output
+HOLD_COMP.mkdir(parents=True, exist_ok=True)
+for _n in ('test.parquet', 'sample_submission.csv'):
+    shutil.copyfile(_hold[0].parent / _n, HOLD_COMP / _n)
+if not (HOLD_COMP / 'train.parquet').exists():
+    import pyarrow.parquet as _pq, pyarrow.compute as _pc, pyarrow as _pa
+    _drop = _pa.array(sorted(set((_hold[0].parent / 'holdout_keys.txt').read_text().split())))
+    _src = _pq.ParquetFile(_real / 'train.parquet')
+    _w, _kept, _gone = None, 0, 0
+    for _rg in range(_src.num_row_groups):
+        _t = _src.read_row_group(_rg)
+        _m = _pc.invert(_pc.is_in(_t['inchikey14'], value_set=_drop))
+        _f = _t.filter(_m)
+        _kept += _f.num_rows; _gone += _t.num_rows - _f.num_rows
+        if _w is None:
+            _w = _pq.ParquetWriter(HOLD_COMP / 'train.parquet', _t.schema)
+        _w.write_table(_f)
+        del _t, _f
+    _w.close()
+    print('TRAINHOLD train.parquet kept', _kept, 'dropped', _gone)
+_v80 = sorted(INPUT.rglob('v80_bestval/best_validation_model.pt'))
+assert _v80, 'v80 best_validation_model.pt missing from casmi26-trainhold'
+os.environ['TH_V80_BESTVAL'] = str(_v80[0])
+_th_src = ROOT / 'th_redirect.py'
+_th_src.write_text(TH_REDIRECT)
+import site as _site
+for _sp in _site.getsitepackages():
+    try:
+        Path(_sp, 'zz_th_redirect.pth').write_text(f'import sys; sys.path.insert(0, {str(ROOT)!r}); import th_redirect\\n')
+        print('TRAINHOLD redirect hook in', _sp)
+        break
+    except OSError:
+        continue
+else:
+    raise AssertionError('no writable site-packages for the redirect hook')
+exec(compile(TH_REDIRECT, str(_th_src), 'exec'))
+os.environ['CASMI_DATA_DIR'] = str(HOLD_COMP)
+print('TRAINHOLD data dir', HOLD_COMP, 'from', _hold[0].parent)
+'''
 SESSION_ANCHOR = "# Run mode: the commit run sees the visible format example; the scoring rerun sees the hidden test.\n"
 SESSION_PATCH = '''# HOLDOUT KERNEL: test data from the ExtLib holdout dataset, train.parquet from the competition
 _hold = sorted(p for p in INPUT.rglob('test.parquet') if 'holdout' in str(p))
@@ -55,6 +149,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('notebook'); ap.add_argument('metadata'); ap.add_argument('out'); ap.add_argument('slug')
     ap.add_argument('--set', action='append', default=[])
+    ap.add_argument('--train-holdout', action='store_true')
     ap.add_argument('--no-extlib-overlay', action='store_true',
                     help='skip the external-library rank-1 overlay (it would look up the holdout answers in ExtLib)')
     a = ap.parse_args()
@@ -78,7 +173,8 @@ def main():
         put(ov[0], src(ov[0]).replace(call, "\n    print('[apex-extlib] HOLDOUT: overlay off (ExtLib holds the answers)')\n"))
 
     ses = next(i for i, c in enumerate(cells) if SESSION_ANCHOR in src(i))
-    s = replace_once(src(ses), SESSION_ANCHOR, SESSION_PATCH + SESSION_ANCHOR, 'session anchor')
+    patch = (f'TH_REDIRECT = {REDIRECT!r}\n' + TRAIN_SESSION_PATCH) if a.train_holdout else SESSION_PATCH
+    s = replace_once(src(ses), SESSION_ANCHOR, patch + SESSION_ANCHOR, 'session anchor')
     put(ses, replace_once(s, COMP_OLD, COMP_NEW, 'COMP'))
 
     pin = next(i for i, c in enumerate(cells) if 'FROZEN_B64 = ' in src(i))
@@ -113,7 +209,8 @@ def main():
         t = src(i)
         if c['cell_type'] == 'markdown' or t.startswith('# What each layer did in this run'):
             continue
-        c['source'] = t.replace('в”Ђ', '─').splitlines(keepends=True)
+        t = re.sub('─{4,}', '──', t.replace('в”Ђ', '─'))   # rules of box chars cost 3 bytes each
+        c['source'] = t.splitlines(keepends=True)
         keep.append(c)
     nb['cells'] = keep
 
@@ -123,7 +220,7 @@ def main():
     meta = json.loads(Path(a.metadata).read_text())
     meta.update(id=a.slug, title=name.replace('-', ' '), code_file=f'{name}.ipynb')
     meta.pop('id_no', None)
-    meta['dataset_sources'] = list(dict.fromkeys(meta['dataset_sources'] + [HOLD_SLUG]))
+    meta['dataset_sources'] = list(dict.fromkeys(meta['dataset_sources'] + [TRAIN_HOLD_SLUG if a.train_holdout else HOLD_SLUG]))
     (out / 'kernel-metadata.json').write_text(json.dumps(meta, indent=2))
     print('holdout kernel', out, 'pipeline sha', sha2[:12], 'overrides', a.set)
 
