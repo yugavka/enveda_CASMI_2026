@@ -14,12 +14,12 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent))
-from features import build, feature_columns, lists, key  # noqa: E402
+from features import SOURCES, build, feature_columns, lists, key  # noqa: E402
 
 PARAMS = dict(objective='lambdarank', metric='ndcg', ndcg_eval_at=[1], learning_rate=0.05, num_leaves=7,
               min_data_in_leaf=20, feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
               verbose=-1, seed=0)
-ROUNDS = 200
+CFG = dict(rounds=200)
 MARGINS = [0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 1e9]
 
 
@@ -33,7 +33,7 @@ def rr(order, truth):
 def fit(df, cols):
     df = df.sort_values(['molecule_id', 'r_final'])
     ds = lgb.Dataset(df[cols], df.label, group=df.groupby('molecule_id', sort=False).size().loc[df.molecule_id.unique()])
-    return lgb.train(PARAMS, ds, ROUNDS)
+    return lgb.train(PARAMS, ds, CFG['rounds'])
 
 
 def reorder(g, margin):
@@ -51,8 +51,13 @@ def reorder(g, margin):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('runs', nargs='+'); ap.add_argument('--k', type=int, default=5); ap.add_argument('--save')
+    ap.add_argument('--drop', default='pre3', help='comma-separated stage lists left out of the features')
+    ap.add_argument('--rounds', type=int, default=CFG['rounds'])
     ap.add_argument('--final', default='submission.csv', help='list to re-order (e.g. the snapshot before the ExtLib overlay)')
     a = ap.parse_args()
+    CFG['rounds'] = a.rounds
+    for n in filter(None, a.drop.split(',')):
+        SOURCES.pop(n)
     assert len(a.runs) % 3 == 0
     frames, finals, truths = [], {}, {}
     for i in range(0, len(a.runs), 3):
