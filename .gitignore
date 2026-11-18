@@ -227,3 +227,4 @@ frag/results/*/per_molecule.csv
 class3/results*/candidates.parquet
 rerank/results/candidates.parquet
 .autopush/
+ext/
