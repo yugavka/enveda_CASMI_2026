@@ -50,3 +50,24 @@ Before the final selection:
 2. Look for prvsiyan's and megayak's training notebooks.
 3. Check whether the pinned pipeline loads `casmi26-spec2mol` at all.
 4. Detach `casmi26-spectrum-model-long` (unused).
+
+## Audit of X21 (2026-11-19)
+
+Sources are the `dataset_sources` of `notebooks/casmi26-x21-dl1-fr-p5/kernel-metadata.json` (no kernel sources).
+Everything in the 2026-11-04 table that X21 still attaches keeps its status. New or changed rows:
+
+| source | what X21 uses it for | training data / origin | code or provenance | status |
+|---|---|---|---|---|
+| `bgunshui/casmi26-scorer-v2-model` | second neural scorer (0.5/0.5 on ranks 2-25) | competition train | `final_model.pt` is bit-identical (sha256 c08d2101154d0578…) to the output of the public kernel `popwenman/casmi26-scorer-train-v80` (sanpier kit, seed 20261023, still public) | ok |
+| `takumuhata/casmi26-extlib` | ExtLib rank-1 overlay (cos >= 0.80) | "GNPS + MassBank + MoNA merged", CC0 | **no per-row source or record id**, no build notebook among takumuhata's public kernels; GNPS ALL includes the GNPS-NIST14-MATCHES library | **risk**: we cannot show which rows are NIST-annotated |
+| `taeyangg4/casmi26-extlib-gnps-full` (not attached yet) | drop-in replacement for the line above (same file names and format) | GNPS MULTIPLEX-SYNTHESIS-LIBRARY-ALL + recovered public GNPS, MassBank, MoNA, MSnLib, MS2DeepScore, MassSpecGym; CC BY-NC-SA 4.0 | `source_library`, `source_id`, licence per row, BUILD.json, SHA256SUMS; 117 rows from GNPS-NIST14-MATCHES, which can be dropped | ok after dropping those rows |
+| `samartalwar/casmi-2026-spectral-library-massbankharmonized` | ExtLib overlay, source B | MassBank, CC BY-NC-SA 4.0 | per-record source attribution in `spectra.parquet` | ok |
+| `qwertykeypadapple/casmi26-lotus-candidates` | candidate pool | LOTUS frozen metadata (Zenodo 19360665, CC0) | build steps in README | ok |
+| `taeyangg4/casmi26-fr3to25-clean` | FR 3-25 re-ranker | competition train; negatives from COCONUT, LOTUS, PubChemLite, ChEBI, LIPID MAPS, NPAtlas | `fr_train_clean_v1.py`, provenance and training log in the dataset | ok |
+| `borisbezmenov/casmi26-x21-layers` (ours) | D-L1 network, FR 3-25 and P5 tail cells (taeyangg4's public code, Apache 2.0) | — | code only | **private: make public before the final selection** |
+| `metric/rdkit-2026-3-3-wheel` | RDKit wheel | — | — | ok |
+
+To do before the final selection:
+1. Replace `takumuhata/casmi26-extlib` with `taeyangg4/casmi26-extlib-gnps-full` minus the GNPS-NIST14-MATCHES rows and check on the LB that the score holds (X22).
+2. Make `borisbezmenov/casmi26-x21-layers` and the selected notebooks public.
+3. The open v4g rows of 2026-11-04 remain: the shared 0.465 core of most top notebooks, public and trained on train, so fine under the hosts' later wording.
